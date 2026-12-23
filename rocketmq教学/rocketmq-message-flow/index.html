@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>RocketMQ 消息流转动画</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --background: Canvas;
+  --foreground: CanvasText;
+  --muted-foreground: color-mix(in srgb, CanvasText 68%, Canvas);
+  --viz-series-1: light-dark(#0875cb, #84c5ff);
+  --viz-series-2: light-dark(#bf5409, #ffad6d);
+  --green: light-dark(#0a8947, #72d9a2);
+}
+body {
+  margin: 0 auto;
+  max-width: 920px;
+  padding: clamp(10px, 3vw, 32px);
+  font: 16px/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--foreground);
+  background: var(--background);
+}
+h1, h2, h3, p {margin: 0}
+h1 {font-size: clamp(22px, 4vw, 30px)}
+h2, h3 {font-size: 18px; font-weight: 600}
+header {padding-bottom: 16px; margin-bottom: 18px; border-bottom: 1px solid var(--rule)}
+header p {margin-top: 5px; font-size: 14px}
+.text-small {font-size: 13px}
+.text-muted, header p {color: var(--muted-foreground)}
+.tabular-nums {font-variant-numeric: tabular-nums; white-space: nowrap}
+.btn {
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 24px;
+  border: 1px solid var(--rule);
+  background: var(--face);
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+}
+.btn-primary {background: var(--foreground); color: var(--background)}
+.btn:disabled {opacity: .45; cursor: default}
+.btn:hover:enabled {border-color: var(--viz-series-1)}
+.btn:focus-visible {outline: 2px solid var(--viz-series-1); outline-offset: 2px}
+@media(max-width: 420px) {
+  .btn {padding: 5px 9px}
+  h2, h3 {font-size: 16px}
+  body {font-size: 14px}
+}
+#rmq-trip{--msg:var(--viz-series-1);--ctl:var(--viz-series-2);--bg:var(--background);--edge:color-mix(in srgb,var(--foreground) 47%,var(--bg));--rule:color-mix(in srgb,var(--foreground) 18%,var(--bg));--face:color-mix(in srgb,var(--foreground) 6%,var(--bg));--tint:color-mix(in srgb,var(--msg) 15%,var(--bg));container-type:inline-size}
+#rmq-trip .scene{display:block;width:100%;margin:10px 0}
+#rmq-trip .scene *{stroke-linecap:round;stroke-linejoin:round}
+#rmq-trip .scene text{font-size:12px;fill:var(--foreground);stroke:none}
+#rmq-trip .scene .role{font-size:14px;font-weight:500}
+#rmq-trip .scene .en{font-size:12px;fill:var(--muted-foreground)}
+#rmq-trip .scene .live{font-weight:500;fill:color-mix(in srgb,var(--msg) 68%,var(--foreground))}
+#rmq-trip .banner{display:flex;gap:4px 12px;flex-wrap:wrap;align-items:baseline}
+#rmq-trip .step{display:flex;gap:12px;align-items:baseline;margin:13px 0 6px}
+#rmq-trip .note{min-height:3.2em;line-height:1.6}
+#rmq-trip .keys{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+#rmq-trip .rail{display:flex;gap:4px}
+#rmq-trip .rail span{flex:1;height:4px;border-radius:4px;background:var(--rule)}
+#rmq-trip .rail span.done{background:var(--msg)}
+#rmq-trip .rail i{display:block;height:100%;border-radius:4px;background:var(--msg);transform-origin:left}
+@container (max-width:500px){#rmq-trip .note{min-height:4.8em}#rmq-trip .scene{margin:3px 0}}
+</style>
+</head>
+<body>
+<main id="rmq-trip">
+<header>
+  <h1>RocketMQ 消息流转动画</h1>
+  <p>虚线表示路由注册与查询，实线表示客户端与 Broker 之间的通信。</p>
+</header>
+<div class="banner"><h2>订单 #1024 的消息路径</h2><span class="text-small text-muted">Topic · OrderPaid</span></div>
+<svg class="scene" role="img" aria-label="Broker 向 NameServer 注册。订单服务和积分服务分别查询路由，随后直接与 Broker 收发消息。">
+  <defs>
+    <g id="rq-letter" stroke="var(--msg)" stroke-width="1.7" fill="var(--bg)">
+      <rect x="-13" y="-9" width="26" height="18" rx="3" fill="var(--tint)"/>
+      <path d="M-12 -7L0 2 12 -7" fill="none"/>
+    </g>
+    <g id="rq-coin" stroke="var(--edge)" stroke-width="1.2">
+      <path d="M-23 0v8a23 8 0 0 0 46 0V0" fill="var(--face)"/>
+      <ellipse rx="23" ry="8" fill="var(--bg)"/>
+    </g>
+  </defs>
+  <g id="rq-lines" stroke-width="1.4" fill="none">
+    <g stroke-dasharray="4 5">
+      <path id="rq-register"/><path id="rq-producerRoute"/><path id="rq-consumerRoute"/>
+    </g>
+    <path id="rq-arrow" stroke="var(--ctl)" stroke-width="2" d="M-6 -5L0 0L-6 5"/>
+    <path id="rq-send"/><path id="rq-reply"/><path id="rq-deliver"/><path id="rq-pull"/>
+  </g>
+  <g id="rq-ns" fill="var(--bg)" stroke="var(--edge)" stroke-width="1.1">
+    <rect x="-95" y="-22" width="190" height="44" rx="6" fill="var(--face)"/>
+    <path d="M-81 -10H-63V-4H-81Z M-81 3H-63V9H-81Z" stroke="var(--ctl)"/>
+    <path d="M-77 -7h2M-77 6h2" stroke="var(--ctl)" stroke-width="2"/>
+    <text x="-52" y="-4" class="role">NameServer</text>
+    <text x="-52" y="13" id="rq-entry">等待路由注册</text>
+  </g>
+  <g id="rq-src" stroke="var(--edge)" fill="var(--bg)" stroke-width="1.3">
+    <path d="M-34 -39H18L33 -24V39L26 35 19 39 12 35 5 39 -2 35 -9 39 -16 35 -23 39 -30 35 -34 38Z" fill="var(--face)" transform="translate(3 2)"/>
+    <path d="M-34 -39H18L33 -24V39L26 35 19 39 12 35 5 39 -2 35 -9 39 -16 35 -23 39 -30 35 -34 38Z"/>
+    <path d="M18 -39V-24H33" fill="var(--face)"/>
+    <path d="M-23 -25H4 M-23 -14H20 M-23 -4H-2" stroke="var(--rule)" stroke-width="3"/>
+    <circle cx="-15" cy="14" r="10" stroke="var(--green)"/>
+    <path d="M-20 14L-16 18 -10 10" stroke-width="2.3" fill="none" stroke="var(--green)"/>
+    <use href="#rq-letter" id="rq-ready" x="19" y="16"/>
+  </g>
+  <g id="rq-mid" fill="var(--bg)" stroke="var(--edge)" stroke-width="1.2">
+    <path d="M-65 -38L-54 -46H65L55 -38Z M55 -38L65 -46V30L55 39Z" fill="var(--face)"/>
+    <rect x="-65" y="-38" width="120" height="77" rx="3"/>
+    <path d="M-65 2H55" stroke="var(--rule)"/>
+    <text x="-56" y="-23">CommitLog</text>
+    <text x="-56" y="17">ConsumeQueue</text>
+    <g fill="var(--rule)" stroke="none">
+      <rect x="-56" y="-16" width="23" height="11" rx="2"/><rect x="-30" y="-16" width="30" height="11" rx="2"/>
+      <rect x="-56" y="23" width="14" height="9" rx="2"/><rect x="-39" y="23" width="14" height="9" rx="2"/>
+    </g>
+    <rect id="rq-record" x="3" y="-16" width="32" height="11" rx="2" fill="var(--msg)" stroke="none"/>
+    <g id="rq-index" stroke="var(--ctl)">
+      <rect x="-22" y="23" width="14" height="9" rx="2" fill="var(--ctl)"/>
+      <path d="M-8 27H42V-10H37M40 -13L37 -10 40 -7" fill="none"/>
+    </g>
+  </g>
+  <g id="rq-end">
+    <use href="#rq-coin" x="-12" y="23"/><use href="#rq-coin" x="-12" y="13"/><use href="#rq-coin" x="-12" y="3"/>
+    <use href="#rq-coin" x="-12" y="-7"/>
+    <g id="rq-bonus" stroke="var(--msg)" stroke-width="1.5">
+      <path d="M-35 -17v8a23 8 0 0 0 46 0V-17" fill="var(--tint)"/>
+      <ellipse cx="-12" cy="-17" rx="23" ry="8" fill="var(--tint)"/>
+    </g>
+    <circle cx="19" cy="15" r="20" stroke="var(--edge)" fill="var(--face)"/>
+    <circle cx="19" cy="15" r="16" stroke="var(--rule)" fill="var(--bg)"/>
+    <path d="M19 5L22 12 30 13 24 18 25 25 19 21 13 25 14 18 8 13 16 12Z" fill="var(--ctl)"/>
+    <use href="#rq-letter" id="rq-inbox" x="20" y="-23"/>
+  </g>
+  <g id="rq-labels"></g>
+  <g id="rq-packet">
+    <use id="rq-envelope" href="#rq-letter"/>
+    <g id="rq-signal" stroke="var(--ctl)" stroke-width="2" fill="var(--bg)">
+      <circle r="10"/><path id="rq-symbol" fill="none"/>
+    </g>
+  </g>
+</svg>
+<div class="rail" aria-hidden="true"></div>
+<div aria-live="polite" aria-atomic="true">
+  <div class="step"><span class="tabular-nums text-small text-muted" id="rq-number"></span><h3 id="rq-title"></h2></div>
+  <div class="note" id="rq-detail"></div>
+</div>
+<div class="keys">
+  <button type="button" class="btn" id="rq-prev">上一步</button>
+  <button type="button" class="btn btn-primary" id="rq-play">播放</button>
+  <button type="button" class="btn" id="rq-next">下一步</button>
+  <button type="button" class="btn btn-ghost" id="rq-again" aria-label="从头播放">从头播放</button>
+</div>
+</main>
+<script>
+(()=>{
+const root=document.getElementById('rmq-trip'), q=s=>root.querySelector(s)
+const svg=q('.scene'),ns='http://www.w3.org/2000/svg'
+const steps=[
+ ['Broker 注册路由','Broker A 启动后向各个 NameServer 上报自己的地址、Topic 和队列配置，并定期更新。这里画出其中一台 NameServer。','等待查询','上报路由','等待查询','register','注册'],
+ ['生产者查询路由','订单服务首次发送 OrderPaid 消息前，先向一台 NameServer 查询这个 Topic 分布在哪些 Broker 上。','查询 OrderPaid','等待接收','等待查询','producerRoute','查路由'],
+ ['生产者缓存路由','NameServer 返回队列信息和 Broker 地址。生产者在本地缓存路由，后续可以直接使用，并定期刷新。','已缓存路由','等待接收','等待查询','producerRoute','返回路由',true],
+ ['消费者查询路由','积分服务订阅 OrderPaid，也会独立查询路由。它可以比生产者更早启动，双方没有固定的查询顺序。','已缓存路由','等待接收','查询 OrderPaid','consumerRoute','查路由'],
+ ['消费者找到 Broker','积分服务缓存路由。经过消费组内的负载均衡，这个实例负责读取 Broker A 上的一个队列。','已缓存路由','等待接收','已缓存路由','consumerRoute','返回路由',true],
+ ['生产者封装消息','订单 #1024 支付成功。订单服务把订单号和支付结果装进消息，根据缓存的路由选中 Broker A 上的目标队列。','消息已创建','等待接收','等待消息'],
+ ['直接发送到 Broker','生产者把消息发给 Broker A。消息正文沿实线传输，全程无需经过 NameServer。','发送中','接收消息','等待消息','send','发送'],
+ ['写入 CommitLog','Broker 把消息正文追加到 CommitLog 文件，得到它在文件里的位置。此时积分还没有变化。','等待结果','正文已写入','等待消息'],
+ ['返回 SEND_OK','Broker 按当前刷盘和复制配置返回发送结果。订单服务可以继续执行，无需等积分到账。','发送成功','正文已写入','等待消息','reply','发送结果'],
+ ['建立消费索引','Broker 异步为目标队列生成 ConsumeQueue 索引，记录正文的位置和大小。这一步和返回发送结果可能交错。','发送成功','索引已就绪','等待消息'],
+ ['消费者拉取消息','PushConsumer 的客户端会自动向 Broker 发起长轮询。这里假设积分组下一条要读的是队列中编号 42 的消息。','发送成功','查找索引 42','请求编号 42','pull','拉取'],
+ ['从索引找到正文','Broker 根据队列索引找到 CommitLog 里的正文，返回给积分服务。客户端随后调用业务代码。','发送成功','返回消息','收到订单 #1024','deliver','消息'],
+ ['积分入账，返回消费成功','积分服务先按订单号检查是否已经发过积分，再把 10 积分记入账户。业务代码向客户端返回消费成功。','发送成功','消息仍保留','已加 10 积分'],
+ ['记录消费进度','假设前面的消息都已处理，客户端把积分组的下一消费位置更新为 43，并定期提交给 Broker。原消息仍按保留策略保存。','发送成功','已记录位点 43','下次从 43 开始','pull','提交位点']
+]
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
+const end=steps.length-1,firstMessage=steps.findIndex(s=>s[5]==='send')-1
+let idx=0,frac=0,playing=false,frame=0,last=0,small=false,labels=[],paths={},tag
+const nodes=['src','mid','end'].map(id=>q('#rq-'+id))
+const rail=steps.map(()=>{const part=document.createElement('span');part.append(document.createElement('i'));q('.rail').append(part);return part})
+function el(name,attrs,parent){
+ const item=document.createElementNS(ns,name)
+ for(const [k,v] of Object.entries(attrs))item.setAttribute(k,v)
+ parent.append(item);return item
+}
+function label(x,y,t,cl=''){
+ const a=el('text',{x,y,'class':cl,'text-anchor':small?'start':'middle'},q('#rq-labels'));a.textContent=t;return a
+}
+function layout(){
+ const w=Math.max(300,Math.round(svg.getBoundingClientRect().width))
+ small=w<530
+ const h=small?440:296
+ svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.style.height=h+'px'
+ const points=small?[[112,132],[112,263],[112,394]]:[[w*.114,181],[w*.5,181],[w*.886,181]]
+ q('#rq-labels').replaceChildren();labels=[]
+ q('#rq-ns').setAttribute('transform','translate('+w/2+' 30)')
+ points.forEach(([x,y],i)=>{
+   nodes[i].setAttribute('transform','translate('+x+' '+y+')')
+   const lx=small?188:x
+   label(lx,small?y-18:244,['订单服务','消息服务器','积分服务'][i],'role')
+   label(lx,small?y+1:262,['Producer','Broker A','Consumer'][i],'en')
+   labels.push(label(lx,small?y+25:284,'','live'))
+ })
+ const a=points[0][0],b=points[1][0],c=points[2][0]
+ const lines=small?[[96,180,96,209],[128,209,128,180],[96,312,96,342],[128,342,128,312]]:
+ [[a+46,162,b-75,162],[b-75,201,a+46,201],[b+75,162,c-49,162],[c-49,201,b+75,201]]
+ lines.forEach(([x,y,u,v],i)=>{
+   const k=['send','reply','deliver','pull'][i],line=q('#rq-'+k)
+   const dx=Math.sign(u-x),dy=Math.sign(v-y)
+   line.setAttribute('d','M'+x+' '+y+'L'+u+' '+v+'m'+(-6*dx-4*dy)+' '+(-6*dy+4*dx)+'l'+(6*dx+4*dy)+' '+(6*dy-4*dx)+'l'+(-6*dx+4*dy)+' '+(-6*dy-4*dx))
+   paths[k]={line,x,y,u,v,ink:i%2?'var(--ctl)':'var(--msg)'}
+ })
+ const m=w/2
+ const routes=small?[
+   'M36 263H27V30H'+(m-105),
+   'M67 132H45V47H'+(m-105),
+   'M66 394H11V13H'+(m-105)
+ ]:[
+   'M'+m+' 124V63',
+   'M'+a+' 131V49Q'+a+' 30 '+(a+19)+' 30H'+(m-106),
+   'M'+c+' 131V49Q'+c+' 30 '+(c-19)+' 30H'+(m+106)
+ ]
+ ;['register','producerRoute','consumerRoute'].forEach((k,i)=>{
+    const line=q('#rq-'+k)
+    line.setAttribute('d',routes[i])
+    paths[k]={line,ink:'var(--ctl)',route:true,len:line.getTotalLength()}
+ })
+ tag=label(0,0,'')
+ if(!small)tag.setAttribute('text-anchor','middle')
+ sync()
+}
+function sync(){
+ const s=steps[idx],r=paths[s[5]]
+ labels.forEach((t,j)=>{t.textContent=s[j+2]})
+ Object.values(paths).forEach(p=>{p.line.setAttribute('stroke',p===r?p.ink:'var(--rule)');p.line.setAttribute('stroke-width',p===r?2:1.3)})
+ tag.textContent=''
+ q('#rq-arrow').style.display=r?.route?'':'none'
+ if(r?.route){
+   const at=r.len*.5
+   const mid=r.line.getPointAtLength(at),prev=r.line.getPointAtLength(at-1)
+   const angle=Math.atan2(mid.y-prev.y,mid.x-prev.x)*180/Math.PI+(s[7]?180:0)
+   q('#rq-arrow').setAttribute('transform','translate('+mid.x+' '+mid.y+') rotate('+angle+')')
+   tag.textContent=s[6]
+   tag.setAttribute('x',small?135:idx===0?svg.viewBox.baseVal.width/2+33:idx<3?paths.send.x:paths.deliver.u)
+   tag.setAttribute('y',small?76:90)
+ }else if(r){
+   tag.textContent=s[6]
+   tag.setAttribute('x',small?151:(r.x+r.u)/2)
+   tag.setAttribute('y',small?(r.y+r.v)/2+4:r.y===162?141:226)
+ }
+ q('#rq-number').textContent=(idx+1)+' / '+steps.length
+ q('#rq-title').textContent=s[0];q('#rq-detail').textContent=s[1]
+ q('#rq-prev').disabled=idx===0;q('#rq-next').disabled=idx===steps.length-1
+ q('#rq-play').textContent=playing?'暂停':idx===end&&frac>=1?'重播':frac===0&&idx===0?'播放':'继续'
+ rail.forEach((p,i)=>{p.classList.toggle('done',i<idx);p.firstChild.style.transform='scaleX(0)'})
+ const envelope=s[5]==='send'||s[5]==='deliver'
+ q('#rq-envelope').style.display=envelope?'':'none'
+ q('#rq-signal').style.display=envelope?'none':''
+ q('#rq-symbol').setAttribute('d',r?.route&&(s[7]||idx===0)?'M-5 -4H5M-5 0H5M-5 4H2':(r?.route||idx===firstMessage+5)?'M-4 -1a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M2 2L5 5':'M-5 0L-1 4L5 -4')
+ paint()
+}
+function paint(){
+ const v=reduce?1:Math.min(1,frac*1.65),ease=v*v*(3-2*v),p=paths[steps[idx][5]]
+ rail[idx].firstChild.style.transform='scaleX('+frac+')'
+ q('#rq-packet').style.display=p?'':'none'
+ if(p){
+   const pos=p.route?p.line.getPointAtLength(p.len*(steps[idx][7]?1-ease:ease)):{x:p.x+(p.u-p.x)*ease,y:p.y+(p.v-p.y)*ease}
+   q('#rq-packet').setAttribute('transform','translate('+pos.x+' '+pos.y+')')
+ }
+ const stage=idx-firstMessage
+ const entry=idx===0&&ease<0.99?'等待路由注册':'OrderPaid → Broker A'
+ if(q('#rq-entry').textContent!==entry)q('#rq-entry').textContent=entry
+ q('#rq-ready').style.opacity=stage===0?1:0
+ q('#rq-record').setAttribute('width',stage<2?0:stage===2?32*ease:32)
+ q('#rq-index').style.opacity=stage<4?0:stage===4?ease:1
+ q('#rq-inbox').style.opacity=stage===6?Math.max(0,5*ease-4):0
+ q('#rq-bonus').style.opacity=stage<7?0:stage===7?ease:1
+ q('#rq-bonus').setAttribute('transform','translate(0 '+(stage===7?-21*(1-ease):0)+')')
+}
+function tick(now){
+ if(!playing)return
+ if(last)frac=Math.min(1,frac+Math.min(100,now-last)/5200)
+ last=now
+ if(frac>=1){
+   if(idx===end){playing=false;sync();return}
+   idx++;frac=0;sync()
+ }else paint()
+ frame=requestAnimationFrame(tick)
+}
+function change(i,f,run){
+ cancelAnimationFrame(frame);last=0;idx=Math.min(end,Math.max(0,i));frac=f;playing=run;sync()
+ if(playing)frame=requestAnimationFrame(tick)
+}
+q('#rq-prev').onclick=()=>change(idx-1,1,false)
+q('#rq-next').onclick=()=>change(idx+1,1,false)
+q('#rq-play').onclick=()=>{
+ if(playing)change(idx,frac,false)
+ else if(frac===1)change(idx===end?0:idx+1,0,true)
+ else change(idx,frac,true)
+}
+q('#rq-again').onclick=()=>change(0,0,true)
+layout()
+new ResizeObserver(layout).observe(root)
+change(0,0,!reduce)
+})()
+</script>
+</body>
+</html>
