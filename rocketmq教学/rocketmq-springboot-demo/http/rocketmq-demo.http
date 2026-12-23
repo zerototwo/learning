@@ -1,0 +1,108 @@
+### RocketMQ 教学示例全部请求(先启动项目,默认端口 8092)
+### 点每个请求左侧的绿色三角运行,效果看 IDEA 控制台日志
+
+@host = http://localhost:8092
+
+### 1 同步发送(直接返回 msgId / 队列 / 偏移量)
+POST {{host}}/api/sync?msg={{$random.alphanumeric(8)}}
+
+### 2 异步发送(结果在回调日志里)
+POST {{host}}/api/async?msg=hello-async
+
+### 3 单向发送(不等结果)
+POST {{host}}/api/oneway?msg=hello-oneway
+
+### 4 批量发送(一次请求 5 条,消费者收到 5 条独立消息)
+POST {{host}}/api/batch?count=5
+
+### 5 Tag 过滤 - pay(订单服务收到)
+POST {{host}}/api/tag?tag=pay&msg=订单已支付
+
+### 5 Tag 过滤 - create(订单服务收到)
+POST {{host}}/api/tag?tag=create&msg=订单已创建
+
+### 5 Tag 过滤 - refund(退款服务收到)
+POST {{host}}/api/tag?tag=refund&msg=订单已退款
+
+### 5 Tag 过滤 - other(没有消费者订阅,谁都收不到)
+POST {{host}}/api/tag?tag=other&msg=无人订阅
+
+### 6 SQL 过滤 - 匹配(amount>100 且 region=east)
+POST {{host}}/api/sql?amount=150&region=east
+
+### 6 SQL 过滤 - 金额不够(收不到)
+POST {{host}}/api/sql?amount=50&region=east
+
+### 6 SQL 过滤 - 地区不对(收不到)
+POST {{host}}/api/sql?amount=150&region=west
+
+### 7 顺序消息:3 个订单交叉发 4 个步骤,每个订单的步骤按 1234 顺序出现
+POST {{host}}/api/orderly
+
+### 8 延迟消息 - 任意秒数(5.x 定时消息)
+POST {{host}}/api/delay?msg=订单超时未支付&seconds=10
+
+### 8 延迟消息 - 延迟级别 3(10 秒,4.x 的做法)
+POST {{host}}/api/delay/level?msg=延迟级别消息&level=3
+
+### 9 事务消息 - 提交(消费者立刻收到)
+POST {{host}}/api/tx?action=commit
+
+### 9 事务消息 - 回滚(消费者收不到)
+POST {{host}}/api/tx?action=rollback
+
+### 9 事务消息 - 未知(约 10~20 秒后 Broker 回查,回查提交后消费者才收到)
+POST {{host}}/api/tx?action=unknown
+
+### 10 集群消费:8 条消息由实例 A、B 分摊
+POST {{host}}/api/cluster?count=8
+
+### 10 广播消费:实例 A、B 各收到一份
+POST {{host}}/api/broadcast?msg=配置已更新
+
+### 11 消费重试 - 成功
+POST {{host}}/api/retry?msg=success-1
+
+### 11 消费重试 - 失败:间隔 5 秒共处理 3 次,然后进死信
+POST {{host}}/api/retry?msg=fail-1
+
+### 12 请求-应答
+POST {{host}}/api/rpc?msg=hello
+
+### 13 JSON 对象 + 消息 Key
+POST {{host}}/api/order
+
+### ---------- 14 拉模式 + 自己管理 offset(mode 可以把 raw 换成 lite,两套 API 效果一样)----------
+
+### 14-1 往单队列 Topic 发 10 条(此时没人消费)
+POST {{host}}/api/pull/send?count=10
+
+### 14-2 看进度:队列 offset 范围、两个拉取线程各自保存的 offset 和积压
+GET {{host}}/api/pull/status
+
+### 14-3 启动 raw 拉取线程:从保存的 offset(首次为 0)开始,日志里处理 10 条
+POST {{host}}/api/pull/raw/start
+
+### 14-4 停止(保存的 offset 停在 10)
+POST {{host}}/api/pull/raw/stop
+
+### 14-5 停止期间再发 5 条,然后重新执行 14-3:只处理新的 5 条(断点续拉)
+POST {{host}}/api/pull/send?count=5
+
+### 14-6 重放:先停止(14-4),把 offset 改回 3,再启动(14-3),offset 3 之后的消息会再处理一遍
+POST {{host}}/api/pull/raw/reset?offset=3
+
+### 14-7 越界:先停止,把 offset 改成一个不存在的位置,再启动,日志出现"不在队列范围内",按 Broker 的纠正继续
+POST {{host}}/api/pull/raw/reset?offset=999999
+
+### 14-8 推荐 API(lite):启动。它有自己独立的 offset,所以会从 0 把队列里的消息都处理一遍
+POST {{host}}/api/pull/lite/start
+
+### 14-9 lite 停止
+POST {{host}}/api/pull/lite/stop
+
+### 14-10 lite 越界:改成不存在的位置后再启动(14-8),seek 直接报错、线程不启动;改回合法值才能启动
+POST {{host}}/api/pull/lite/reset?offset=999999
+
+### 14-11 lite 改回合法位置
+POST {{host}}/api/pull/lite/reset?offset=0

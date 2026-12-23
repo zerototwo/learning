@@ -1,0 +1,79 @@
+### RabbitMQ 教学示例全部请求(先 mvn spring-boot:run 启动项目)
+### 点每个请求左侧的绿色三角运行,响应在下方,效果看 IDEA 控制台日志和 http://localhost:15672
+
+@host = http://localhost:8090
+
+### 1 简单模式
+POST {{host}}/api/simple?msg=hello rabbitmq
+
+### 2 工作队列(快慢两个消费者竞争)
+POST {{host}}/api/work?count=10
+
+### 3 Fanout 广播
+POST {{host}}/api/fanout?msg=系统通知
+
+### 4 Direct - error(进 error 队列)
+POST {{host}}/api/direct?key=error&msg=出错了
+
+### 4 Direct - info(进 info 队列)
+POST {{host}}/api/direct?key=info&msg=普通信息
+
+### 4 Direct - warning(进 info 队列)
+POST {{host}}/api/direct?key=warning&msg=警告
+
+### 5 Topic - order.create(order.* + #)
+POST {{host}}/api/topic?key=order.create
+
+### 5 Topic - order.pay(order.* + *.pay + #)
+POST {{host}}/api/topic?key=order.pay
+
+### 5 Topic - user.register(仅 #)
+POST {{host}}/api/topic?key=user.register
+
+### 6 Headers - 匹配(收得到)
+POST {{host}}/api/headers?type=vip&level=gold
+
+### 6 Headers - 不匹配(收不到)
+POST {{host}}/api/headers?type=normal&level=gold
+
+### 8 TTL + 最大长度(连点 7 次以上看溢出,10 秒后过期进死信)
+POST {{host}}/api/ttl?msg=会过期的消息
+
+### 9 延迟消息(5 秒后消费)
+POST {{host}}/api/delay?msg=订单超时未支付&seconds=5
+
+### 10 消费重试(重试 3 次后进死信)
+POST {{host}}/api/retry?msg=fail-1
+
+### 10 消费重试 - 成功
+POST {{host}}/api/retry?msg=success-1
+
+### 11 手动 ack - 确认
+POST {{host}}/api/manual?msg=ok-message
+
+### 11 手动 nack - 进死信
+POST {{host}}/api/manual?msg=bad-message
+
+### 12 优先级队列 - 第一步:发送(消费者未启动)
+POST {{host}}/api/priority/send
+
+### 12 优先级队列 - 第二步:启动消费者,按 10,7,5,3,1 消费
+POST {{host}}/api/priority/start
+
+### 13 仲裁队列
+POST {{host}}/api/quorum?msg=quorum 消息
+
+### 14 RPC 请求/应答
+POST {{host}}/api/rpc?msg=hello
+
+### 15 幂等消费(同 id 发两次只处理一次)
+POST {{host}}/api/idempotent?id=order-1
+
+### 16 发布确认 - 正常
+POST {{host}}/api/confirm?scenario=ok
+
+### 16 发布确认 - 路由失败(触发 Return)
+POST {{host}}/api/confirm?scenario=no-route
+
+### 16 发布确认 - 交换机不存在(confirm ack=false)
+POST {{host}}/api/confirm?scenario=no-exchange

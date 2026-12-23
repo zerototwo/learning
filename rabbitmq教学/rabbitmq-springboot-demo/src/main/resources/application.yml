@@ -1,0 +1,33 @@
+server:
+  port: 8090
+
+spring:
+  application:
+    name: rabbitmq-springboot-demo
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+    virtual-host: /
+    # 发布确认:消息是否到达交换机(correlated = 带 CorrelationData 回调)
+    publisher-confirm-type: correlated
+    # 发布返回:消息到达交换机但路由不到任何队列时回调
+    publisher-returns: true
+    template:
+      mandatory: true          # 路由失败时触发 ReturnsCallback(否则消息被静默丢弃)
+      reply-timeout: 5s        # RPC 等待回复的超时时间
+    listener:
+      simple:
+        acknowledge-mode: auto # 自动 ack:方法正常返回=ack,抛异常=重试/拒绝
+        prefetch: 1            # 每个消费者一次只取 1 条,实现"能者多劳"
+        default-requeue-rejected: false  # 重试耗尽后不重新入队 -> 进入死信交换机
+        retry:
+          enabled: true        # 消费失败本地重试
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+
+logging:
+  level:
+    com.example.rabbitdemo: info

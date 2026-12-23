@@ -1,0 +1,15 @@
+server:
+  port: 8092   # RabbitMQ 示例 8090,Kafka 示例 8091
+
+spring:
+  application:
+    name: rocketmq-springboot-demo
+
+rocketmq:
+  # 这里只留 NameServer 地址(随环境变化)。
+  # 生产者在 RocketConfig 里用代码配置;消费者的配置写在各自的 @RocketMQMessageListener 注解上
+  name-server: localhost:9876
+
+logging:
+  level:
+    com.example.rocketmqdemo: info

@@ -1,0 +1,52 @@
+### Kafka 教学示例全部请求(先启动项目,默认端口 8091)
+### 点每个请求左侧的绿色三角运行,效果看 IDEA 控制台日志
+
+@host = http://localhost:8091
+
+### 0 查看所有 Topic 的分区数
+GET {{host}}/api/topics
+
+### 1 异步发送 + 回调(日志里看 partition / offset)
+POST {{host}}/api/simple?msg={{$random.alphanumeric(8)}}
+
+### 2 同步发送(直接返回 partition / offset)
+POST {{host}}/api/simple/sync?msg=hello sync
+
+### 3 带消息头(消费日志里能看到 traceId)
+POST {{host}}/api/headers?msg=hello headers&traceId=trace-001
+
+### 4 Key 决定分区:4 个订单各 3 条,看同一个订单是否总在同一分区(order-B 和 order-C 共用分区 0)
+POST {{host}}/api/key?count=3
+
+### 5 消费组:组A 两个消费者分摊,组B 独立收全部
+POST {{host}}/api/group?count=9
+
+### 6 JSON 对象收发
+POST {{host}}/api/order
+
+### 7 手动提交 - 成功
+POST {{host}}/api/manual?msg=ok-message
+
+### 7 手动提交 - 失败(nack 重新投递,3 次后放弃)
+POST {{host}}/api/manual?msg=bad-message
+
+### 8 批量消费(每批最多 5 条)
+POST {{host}}/api/batch?count=20
+
+### 9 重试成功
+POST {{host}}/api/retry?msg=success-1
+
+### 9 重试失败 -> 3 次后进死信 Topic
+POST {{host}}/api/retry?msg=fail-1
+
+### 10 事务提交:两个 Topic 的消息都能被 read_committed 收到
+POST {{host}}/api/tx?fail=false
+
+### 10 事务回滚:只有 read_uncommitted 的对照组能看到
+POST {{host}}/api/tx?fail=true
+
+### 11 重读:发几条后重启应用,看是否每次都从 offset 0 重新打印
+POST {{host}}/api/replay?msg=replay 消息
+
+### 12 日志压缩:3 个 key × 5 个版本,压缩后每个 key 只剩 v5(见 README)
+POST {{host}}/api/compact

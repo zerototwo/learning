@@ -1,0 +1,17 @@
+server:
+  port: 8091   # 和 RabbitMQ 示例的 8090 错开,可以同时运行
+
+spring:
+  application:
+    name: kafka-springboot-demo
+  kafka:
+    # 这里只留连接地址(随环境变化)。生产者、消费者、监听容器的配置都在 KafkaConfig 里用代码写
+    bootstrap-servers: localhost:9092
+
+logging:
+  level:
+    com.example.kafkademo: info
+    org.apache.kafka: warn
+    org.springframework.kafka: warn
+    # 单独放开这一个类:启动时打印 "xxx-group: partitions assigned: [...]",能看到每个消费者分到了哪些分区
+    org.springframework.kafka.listener.KafkaMessageListenerContainer: info
