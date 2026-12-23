@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
@@ -51,9 +52,7 @@ public class MessageProducer {
 
     /** 2 同步发送:get() 阻塞等待 Broker 确认,可靠但吞吐低 */
     public Map<String, Object> sendSync(String msg) throws Exception {
-        SendResult<String, String> result = template.send(SIMPLE, msg).get(5, TimeUnit.SECONDS);
-        RecordMetadata md = result.getRecordMetadata();
-        return Map.of("topic", md.topic(), "partition", md.partition(), "offset", md.offset());
+        return describe(template.send(SIMPLE, msg).get(5, TimeUnit.SECONDS));
     }
 
     /** 3 消息头:携带 traceId 之类的元数据,不污染消息体 */
@@ -138,5 +137,19 @@ public class MessageProducer {
                 template.send(COMPACT, key, "v" + version);
             }
         }
+    }
+
+    /** 13 原生拉取:往单分区 Topic 发 count 条,返回最后一条的位置 */
+    public Map<String, Object> sendPull(int count) throws Exception {
+        CompletableFuture<SendResult<String, String>> last = null;
+        for (int i = 1; i <= Math.max(count, 1); i++) {
+            last = template.send(PULL, "拉取消息-" + i);
+        }
+        return describe(last.get(5, TimeUnit.SECONDS));
+    }
+
+    private static Map<String, Object> describe(SendResult<String, String> result) {
+        RecordMetadata md = result.getRecordMetadata();
+        return Map.of("topic", md.topic(), "partition", md.partition(), "offset", md.offset());
     }
 }

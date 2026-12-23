@@ -18,7 +18,8 @@ public final class KafkaNames {
     public static final String TX_B = "demo.tx.b";
     public static final String REPLAY = "demo.replay";          // 每次启动从头重读
     public static final String COMPACT = "demo.compact";        // 日志压缩:每个 key 只保留最新值
+    public static final String PULL = "demo.pull";              // 原生 KafkaConsumer 拉取 + 自己管理 offset
 
     public static final List<String> ALL = List.of(SIMPLE, KEY, GROUP, ORDER, MANUAL, BATCH,
-            RETRY, RETRY_DLT, TX_A, TX_B, REPLAY, COMPACT);
+            RETRY, RETRY_DLT, TX_A, TX_B, REPLAY, COMPACT, PULL);
 }

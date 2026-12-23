@@ -50,3 +50,29 @@ POST {{host}}/api/replay?msg=replay 消息
 
 ### 12 日志压缩:3 个 key × 5 个版本,压缩后每个 key 只剩 v5(见 README)
 POST {{host}}/api/compact
+
+### ---------- 13 原生 KafkaConsumer 拉取 + 自己管理 offset ----------
+
+### 13-1 往单分区 Topic 发 10 条(此时没人消费)
+POST {{host}}/api/pull/send?count=10
+
+### 13-2 看进度:分区的 offset 范围、自己保存的 offset、积压
+GET {{host}}/api/pull/status
+
+### 13-3 启动拉取线程:从保存的 offset(首次为 0)开始,日志里处理 10 条
+POST {{host}}/api/pull/start
+
+### 13-4 停止(保存的 offset 停在 10)
+POST {{host}}/api/pull/stop
+
+### 13-5 停止期间再发 5 条,然后重新执行 13-3:只处理新的 5 条(断点续拉)
+POST {{host}}/api/pull/send?count=5
+
+### 13-6 重放:先停止(13-4),把 offset 改回 3,再启动(13-3),offset 3 之后的消息会再处理一遍
+POST {{host}}/api/pull/reset?offset=3
+
+### 13-7 越界:先停止,把 offset 改成不存在的位置,再启动,日志报"不在分区范围内",线程自己停掉
+POST {{host}}/api/pull/reset?offset=999999
+
+### 13-8 改回合法位置后才能再启动
+POST {{host}}/api/pull/reset?offset=0

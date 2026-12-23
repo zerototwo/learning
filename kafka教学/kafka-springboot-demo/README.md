@@ -57,6 +57,7 @@ mvn spring-boot:run
 | 10 | **事务** | `POST /api/tx?fail=false` / `fail=true` | 提交:两个消费者都收到 A、B;回滚:只有 `read_uncommitted` 对照组收到 |
 | 11 | 重读(指定偏移量) | `POST /api/replay` 发几条,然后重启应用 | 每次启动都从 offset 0 重新打印 |
 | 12 | 日志压缩 | `POST /api/compact` | 见下方 |
+| 13 | **原生拉取 + 自己管理 offset** | `POST /api/pull/send`、`/api/pull/start`、`/stop`、`/reset`,`GET /api/pull/status` | 停掉再启动从上次的位置继续;改 offset 可以重放或跳过 |
 
 ### 4 的细节:分区怎么算
 
@@ -114,6 +115,54 @@ docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server lo
 
 结果剩 18 条:第一批只剩每个 key 的 v5(3 条),第二批还在活跃段里,15 条原样保留。示例里把压缩阈值调得很小,生产环境默认值大得多。
 
+### 13 的细节:原生 KafkaConsumer,自己管理 offset
+
+Kafka **只有拉模式**:消费者自己调 `poll()` 去 Broker 取消息,Broker 从不主动推。前面 12 个知识点用的 `@KafkaListener` 只是 Spring 在后台起线程替你循环 `poll()`,拉到后回调你的方法,并按 `AckMode` 把 offset 提交到 Kafka 内部的 `__consumer_offsets`。
+
+这一节把这个循环自己写出来(`PullWorker`),并且**不把 offset 交给 Kafka,存到自己的地方**:
+
+```java
+consumer.assign(List.of(partition));          // 手动指定分区,没有消费组、没有重平衡
+consumer.seek(partition, 自己保存的offset);     // 从自己记的位置开始
+while (true) {
+    ConsumerRecords<String, String> records = consumer.poll(Duration.ofSeconds(1));
+    records.forEach(处理);
+    保存(consumer.position(partition));        // 先处理,后保存
+}
+```
+
+| | `@KafkaListener`(知识点 1~12) | 原生拉取 + 自己存 offset(本节) |
+|---|---|---|
+| 谁调 `poll()` | Spring 的监听容器线程 | 你自己的线程 |
+| offset 存哪 | Kafka 的 `__consumer_offsets`,按消费组 | 自己存:数据库、Redis、文件 |
+| 拉哪个分区 | 消费组内自动分配(重平衡) | `assign` 自己指定 |
+| 失败重试、死信 | Spring 的 `DefaultErrorHandler` 提供 | 没有,自己处理 |
+| 积压监控 | `kafka-consumer-groups.sh` 看 `LAG` | Kafka 不知道进度,要自己算 |
+
+**什么时候这样做:** offset 要和业务结果**在同一个数据库事务里提交**(处理结果和进度一起成功或一起失败,这是做到"恰好处理一次"最直接的办法);要精确控制起点(回放、对账、补数据);把 Kafka 的数据同步到别的存储。普通业务消息用 `@KafkaListener` 就够了。
+
+**演示步骤**(拉取线程不随应用启动,要手动启停):
+
+1. `POST /api/pull/send?count=10` 发 10 条,`GET /api/pull/status` 看到 `lag=10`。
+2. `POST /api/pull/start`,日志打印 offset 0~9 的 10 条,`savedOffset` 变成 10。
+3. `POST /api/pull/stop`,再发 5 条,再 `start`:只处理 offset 10~14,这就是**断点续拉**。
+4. 停止后 `POST /api/pull/reset?offset=3` 再启动:offset 3 之后的消息重新处理一遍,这就是**重放**。
+5. 停止后 `reset?offset=999999` 再启动:日志报 `不在分区范围内`,线程自己停掉,`running=false`。改回合法值才能再启动。
+
+offset 保存在本地文件里(路径见 `status` 接口的 `offsetFile`),重启应用后进度还在。
+
+**几个要点:**
+
+- **不需要 `group.id`。** 用 `assign` 手动指定分区、offset 又自己存,就完全不依赖消费组。所以 `kafka-consumer-groups.sh --list` 里看不到它,积压只能自己算:分区末尾 offset - 自己保存的 offset(`status` 接口就是这么算的)。
+- **先处理,后保存 offset。** 处理到一半崩溃,重启后这一批会再来一遍(至少一次),不会丢。反过来就会丢。
+- **"交给下游"不等于"处理完"。** 拉到后只是放进线程池或内存队列就保存 offset,进程一挂,没处理完的就丢了。
+- **越界由 `auto.offset.reset` 决定。** 保存的 offset 不在分区范围内(消息过期被删、Topic 被重建)时:示例设成 `none`,`poll()` 抛 `OffsetOutOfRangeException`,由你决定怎么办;设成 `earliest` / `latest` 则自动跳到最早 / 末尾,**不会报错**,跳到末尾意味着中间的消息被悄悄跳过。注意 `seek()` 本身不校验,越界要到 `poll()` 才暴露。
+- **`KafkaConsumer` 不是线程安全的**,只能在一个线程里用。唯一的例外是 `wakeup()`:别的线程调用它,正在等待的 `poll()` 会抛 `WakeupException`,这是停止拉取线程的标准做法。
+- **一个分区同一时间只能有一个线程在拉。** `assign` 没有重平衡帮你分配,多实例部署要自己保证。想保留自动分配又自己存 offset,可以改用 `subscribe`,在 `ConsumerRebalanceListener.onPartitionsAssigned` 里 `seek` 到自己保存的位置。
+- **自动提交的坑**(`enable.auto.commit=true`,原生客户端的默认值):提交发生在 `poll()` 里,提交的是"上一次 poll 返回的位置",不管你处理完没有。单线程"poll、处理、再 poll"没问题;把消息交给别的线程就可能丢。Spring Kafka 默认把它关掉,改由监听容器在处理完之后提交。
+
+RocketMQ 示例的知识点 14 是同一个主题,它的 `DefaultLitePullConsumer` 的 `assign` / `seek` / `poll` 和这里几乎一一对应。
+
 ## 用命令行观察
 
 ```bash
@@ -159,8 +208,12 @@ docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server lo
                 ├── consumer/
                 │   ├── BasicConsumers.java        基础、Key 与分区、消费组、JSON
                 │   └── ReliabilityConsumers.java  手动提交、批量、重试与死信、事务、重读
+                ├── pull/                     原生拉取(知识点 13)
+                │   ├── OffsetStore.java      保存 offset 的地方,用本地文件模拟数据库
+                │   └── PullWorker.java       自己写的 poll 循环:assign + seek + poll,处理完保存 offset
                 ├── controller/
-                │   └── DemoController.java   每个知识点一个 /api/... 接口
+                │   ├── DemoController.java   知识点 1~12,每个一个 /api/... 接口
+                │   └── PullController.java   知识点 13,/api/pull/... 发送、启停拉取线程、改 offset、看进度
                 └── model/
                     └── OrderEvent.java       演示用消息体
 ```
@@ -173,6 +226,7 @@ docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server lo
 4. **消费积压**:先看 `LAG`,再决定加消费者(不超过分区数)、加分区、或让单条处理更快。
 5. **毒药消息**:反序列化失败要用 `ErrorHandlingDeserializer` 包起来,否则消费者会卡死在这条消息上。
 6. **Topic 配置变更**:已存在的 Topic 重新声明不会修改配置(只会增加分区),需要改配置请用命令行或先删除。
+7. **自己管 offset 时**:处理完再保存,越界要有处理(别让 `auto.offset.reset=latest` 悄悄跳过消息),积压自己监控(见知识点 13)。
 
 ## 注意
 

@@ -69,7 +69,9 @@ public class KafkaConfig {
                         .config(TopicConfig.SEGMENT_MS_CONFIG, "5000")
                         .config(TopicConfig.MIN_CLEANABLE_DIRTY_RATIO_CONFIG, "0.01")
                         .config(TopicConfig.DELETE_RETENTION_MS_CONFIG, "1000")
-                        .build());
+                        .build(),
+                // 单分区:一个分区一个 offset,最容易看清楚
+                TopicBuilder.name(PULL).partitions(1).replicas(1).build());
     }
 
     // ===================== 生产者 =====================
